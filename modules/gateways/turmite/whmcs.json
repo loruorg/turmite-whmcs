@@ -1,0 +1,33 @@
+{
+  "schema": "1.0",
+  "type": "whmcs-gateways",
+  "name": "turmite",
+  "license": "MIT",
+  "category": "payments",
+  "description": {
+    "name": "Crypto payments (Turmite)",
+    "tagline": "Take crypto through your own payment server",
+    "long": "Clients pay invoices with Bitcoin, Monero, Ethereum, USDT, USDC and other coins on the checkout of your Turmite server, a free and open source payment gateway that you host yourself. A signed message then pays the WHMCS invoice.",
+    "features": [
+      "Payments go to your own wallets, with no payment company between you and the client",
+      "Bitcoin, Monero, Ethereum, Base, Polygon, BNB Smart Chain, Tron, Solana and TON",
+      "Partial and late payments, refunds and double payments update the WHMCS invoice"
+    ]
+  },
+  "logo": {
+    "filename": "logo.png"
+  },
+  "support": {
+    "homepage": "https://turmite.com/",
+    "learn_more": "https://turmite.com/docs/whmcs/",
+    "email": "contact@turmite.com",
+    "support_url": "https://github.com/loruorg/turmite-whmcs/issues",
+    "docs_url": "https://turmite.com/docs/whmcs/"
+  },
+  "authors": [
+    {
+      "name": "Turmite",
+      "homepage": "https://turmite.com/"
+    }
+  ]
+}

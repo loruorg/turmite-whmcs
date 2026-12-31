@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# A Turmite server in demo mode (simulated chains) for the end-to-end tests of a plugin.
+#
+#   turmite-testbed up               start it, print TURMITE_URL, TURMITE_API_KEY and TURMITE_IPN_SECRET
+#   turmite-testbed env              print them again
+#   turmite-testbed pay ORDER_ID [COIN] [FRACTION] [CONFIRMATIONS]
+#                                    choose COIN (default btc) on the newest invoice of the order, then send
+#                                    FRACTION (default 1) of the amount with CONFIRMATIONS (default 10)
+#   turmite-testbed action ORDER_ID mark-paid|refunded     a manual action on the newest payment of the order
+#   turmite-testbed status ORDER_ID  the payments of the order, as JSON
+#   turmite-testbed deliveries       status of the webhook deliveries
+#   turmite-testbed down             remove it with its data
+#
+# All containers use the host network, because the bridge networks of our Linux hosts have no internet and the
+# host cannot open them. Start the shop with "docker run --network host" on a free port, and use localhost in each URL.
+# Settings: TESTBED_NAME (default turmite-testbed), TESTBED_PORT (default 18080, PostgreSQL gets the next port), TURMITE_IMAGE.
+set -euo pipefail
+
+NAME=${TESTBED_NAME:-turmite-testbed}
+PORT=${TESTBED_PORT:-18080}
+IMAGE=${TURMITE_IMAGE:-loruorg/turmite:0.5.0}
+SITE=http://localhost:$PORT
+DIR=${TMPDIR:-/tmp}/$NAME
+JAR=$DIR/cookies
+EMAIL=test@example.com
+PASSWORD=turmite-testbed-only
+mkdir -p "$DIR"
+
+http() { curl -sS -m 30 -b "$JAR" -c "$JAR" -H "origin: $SITE" "$@"; }
+api() { http -H "x-api-key: $(sed -n 's/^TURMITE_API_KEY=//p' "$DIR/env")" "$@"; }
+project() { sed -n 's/^PROJECT=//p' "$DIR/project"; }
+sql() { docker exec "$NAME-db" psql -h 127.0.0.1 -p "$((PORT + 1))" -U turmite -d turmite -Atc "$1"; }
+
+case ${1:-} in
+up)
+  docker rm -fv "$NAME-db" "$NAME-server" >/dev/null 2>&1 || true
+  rm -f "$JAR"
+  docker run -d --label fleet=1 --name "$NAME-db" --network host -e POSTGRES_USER=turmite -e POSTGRES_PASSWORD=turmite -e POSTGRES_DB=turmite \
+    postgres:18 postgres -p "$((PORT + 1))" -c listen_addresses=127.0.0.1 >/dev/null
+  for _ in $(seq 60); do sleep 1; sql 'select 1' >/dev/null 2>&1 && break; done
+  docker run -d --label fleet=1 --name "$NAME-server" --network host \
+    -e TURMITE_DATABASE_URL="postgres://turmite:turmite@127.0.0.1:$((PORT + 1))/turmite" -e TURMITE_SITE_URL="$SITE" -e TURMITE_LISTEN="127.0.0.1:$PORT" \
+    -e TURMITE_SECRET=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef -e TURMITE_SETUP_CODE=testbed-setup-code \
+    -e TURMITE_MODE=testnet "$IMAGE" serve --demo >/dev/null
+  for _ in $(seq 60); do sleep 1; curl -fsS -m 2 "$SITE/healthz" >/dev/null 2>&1 && break; done
+  http -o /dev/null "$SITE/dashboard/setup" --data-urlencode code=testbed-setup-code --data-urlencode "email=$EMAIL" \
+    --data-urlencode "password=$PASSWORD" --data-urlencode "password2=$PASSWORD"
+  echo "PROJECT=$(sql 'select min(project_id) from projects')" >"$DIR/project"
+  P=$(project)
+  key=$(http -L "$SITE/dashboard/p/$P/keys" -d label=testbed | grep -oE 'tm_[A-Za-z0-9_-]{16,}' | awk '{print length, $0}' | sort -rn | head -1 | cut -d' ' -f2)
+  secret=$(http -L "$SITE/dashboard/p/$P/settings/ipn-secret" -d totp= | grep -oE '\b[0-9a-f]{48}\b' | head -1)
+  [ -n "$key" ] && [ -n "$secret" ] || { echo "No API key or IPN secret on the dashboard pages." >&2; exit 1; }
+  printf 'TURMITE_URL=%s\nTURMITE_API_KEY=%s\nTURMITE_IPN_SECRET=%s\n' "$SITE" "$key" "$secret" | tee "$DIR/env"
+  ;;
+env) cat "$DIR/env" ;;
+pay)
+  order=${2:?order id} coin=${3:-btc} fraction=${4:-1} conf=${5:-10}
+  invoice=$(sql "select invoice_id from invoices where order_id='$order' order by invoice_id desc limit 1")
+  if [ -n "$invoice" ]; then
+    payment=$(api -H 'content-type: application/json' "$SITE/v1/invoice-payment" -d "{\"iid\":\"$invoice\",\"pay_currency\":\"$coin\"}")
+  else
+    payment=$(sql "select json_build_object('payment_id', payment_id, 'pay_amount', pay_amount) from payments where order_id='$order' order by payment_id desc limit 1")
+  fi
+  read -r id amount <<<"$(python3 -c 'import json,sys; from decimal import Decimal as D; p=json.loads(sys.argv[1],parse_float=D); print(p["payment_id"], format((D(str(p["pay_amount"]))*D(sys.argv[2])).quantize(D("1e-8")).normalize(),"f"))' "$payment" "$fraction")"
+  http -o /dev/null "$SITE/dashboard/p/$(project)/payments/$id/simulate" --data-urlencode "amount=$amount" -d "confirmations=$conf"
+  api "$SITE/v1/payment/$id"; echo
+  ;;
+action)
+  id=$(sql "select payment_id from payments where order_id='${2:?order id}' order by payment_id desc limit 1")
+  http -o /dev/null "$SITE/dashboard/p/$(project)/payments/$id/${3:?mark-paid or refunded}" -d totp=
+  api "$SITE/v1/payment/$id"; echo
+  ;;
+status) sql "select coalesce(json_agg(p), '[]') from (select payment_id, status, pay_amount, order_id from payments where order_id='${2:?order id}' order by payment_id) p" ;;
+deliveries) sql "select event_type, status, attempt_count, last_status_code, last_error, url from webhook_deliveries order by webhook_delivery_id desc limit 20" ;;
+down) docker rm -fv "$NAME-server" "$NAME-db" >/dev/null 2>&1 || true; rm -rf "$DIR" ;;
+*) sed -n '2,21p' "$0"; exit 2 ;;
+esac

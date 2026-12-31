@@ -1,0 +1,10 @@
+# Needs `composer install`: the database layer of WHMCS is the one of Laravel.
+parameters:
+    level: 8
+    paths:
+        - modules
+    scanFiles:
+        - tests/stubs/whmcs.php
+    ignoreErrors:
+        # The files of WHMCS are not in this repository.
+        - identifier: requireOnce.fileNotFound
