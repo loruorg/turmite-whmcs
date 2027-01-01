@@ -7,9 +7,9 @@
   "keywords": ["whmcs", "whmcs-module", "payment-gateway", "crypto-payments", "bitcoin", "monero", "usdt"],
   "authors": [{ "name": "Turmite", "email": "contact@turmite.com", "homepage": "https://turmite.com" }],
   "support": {
-    "issues": "https://github.com/loruorg/turmite-whmcs/issues",
+    "issues": "https://github.com/turmitehq/turmite-whmcs/issues",
     "docs": "https://turmite.com/docs/whmcs/",
-    "source": "https://github.com/loruorg/turmite-whmcs"
+    "source": "https://github.com/turmitehq/turmite-whmcs"
   },
   "require": { "php": ">=8.1", "ext-curl": "*", "ext-json": "*" },
   "require-dev": {

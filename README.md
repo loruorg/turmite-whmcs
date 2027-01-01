@@ -14,7 +14,7 @@ The module holds no keys and no funds. It sends requests only to your Turmite se
 
 ## Install
 
-1. Download `turmite.zip` from the [latest release](https://github.com/loruorg/turmite-whmcs/releases).
+1. Download `turmite.zip` from the [latest release](https://github.com/turmitehq/turmite-whmcs/releases).
 2. Unpack it into the root folder of WHMCS. The files go to `modules/gateways`.
 3. In the admin area, open Configuration > Apps & Integrations, search for Turmite and click Activate.
 4. Fill in the settings and click Save Changes.
@@ -56,4 +56,4 @@ Connect WHMCS to a Turmite server with `TURMITE_MODE=testnet` and pay an invoice
 
 ## License
 
-[MIT](LICENSE). The source of the server is in [loruorg/turmite](https://github.com/loruorg/turmite).
+[MIT](LICENSE). The source of the server is in [turmitehq/turmite](https://github.com/turmitehq/turmite).
